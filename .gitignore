@@ -18,3 +18,6 @@ spec/internal/log/*.log
 
 # Ignore MacOS files
 .DS_Store
+
+# Ignore codegraph db
+/.codegraph
