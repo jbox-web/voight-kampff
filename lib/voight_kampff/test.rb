@@ -25,7 +25,7 @@ module VoightKampff
       # Ractor: it reads Rails.root, which no other Ractor can reach.
       def crawler_data
         return @crawler_data if @crawler_data
-        return Ractor.current[RACTOR_KEY] ||= yield unless Ractor.current == Ractor.main
+        return Ractor.current[RACTOR_KEY] ||= yield if defined?(Ractor) && Ractor.current != Ractor.main
 
         LOAD_MUTEX.synchronize { @crawler_data ||= yield }
       end
@@ -107,10 +107,12 @@ module VoightKampff
       self.class.crawler_data { build_crawler_data }
     end
 
-    # Deeply frozen so that every Ractor can read the memoized value.
+    # Deeply frozen so that every Ractor can read the memoized value. JRuby and
+    # TruffleRuby have no Ractor: there the data is only frozen at the top.
     def build_crawler_data
       list = load_crawlers
-      Ractor.make_shareable({ crawlers: list, regexp: build_crawler_regexp(list) })
+      data = { crawlers: list, regexp: build_crawler_regexp(list) }
+      defined?(Ractor) ? Ractor.make_shareable(data) : data.freeze
     end
 
     def load_crawlers
