@@ -4,14 +4,32 @@ module VoightKampff
   class Test
     CRAWLERS_FILENAME = 'crawler-user-agents.json'
 
-    # Guards the one-time lazy initialization of the shared class-level caches so
-    # concurrent first requests don't each parse the list / recompile the regexp.
+    # Guards the one-time lazy load of the crawler data so concurrent first
+    # requests don't each parse the list / recompile the regexp. Only ever
+    # referenced from the main Ractor: a Mutex is not shareable.
     LOAD_MUTEX = Mutex.new
 
-    # Reading an unset class variable raises NameError (unlike instance variables),
-    # so the shared caches must be declared before the double-checked reads below.
-    @@crawlers = nil        # rubocop:disable Style/ClassVars
-    @@crawler_regexp = nil  # rubocop:disable Style/ClassVars
+    # Key of the Ractor-local copy of the crawler data, see .crawler_data.
+    RACTOR_KEY = :voight_kampff_crawler_data
+
+    class << self
+      # The crawler list and the regexp compiled from it, deeply frozen. The
+      # block builds them on first use: the list may live in the host
+      # application (Rails.root), unknown when the gem is required.
+      #
+      # The main Ractor memoizes the value on the class. Any other Ractor reads
+      # it from there once it exists, since it is shareable, and otherwise keeps
+      # its own copy in Ractor-local storage: it may not write class-level state.
+      #
+      # In a Rails application that first load has to happen in the main
+      # Ractor: it reads Rails.root, which no other Ractor can reach.
+      def crawler_data
+        return @crawler_data if @crawler_data
+        return Ractor.current[RACTOR_KEY] ||= yield unless Ractor.current == Ractor.main
+
+        LOAD_MUTEX.synchronize { @crawler_data ||= yield }
+      end
+    end
 
     attr_accessor :user_agent_string
 
@@ -65,10 +83,7 @@ module VoightKampff
     end
 
     def crawler_regexp
-      # Force-load the list outside the regexp lock so build_crawler_regexp can
-      # call #crawlers without re-entering LOAD_MUTEX (Ruby mutexes aren't reentrant).
-      list = crawlers
-      @@crawler_regexp || LOAD_MUTEX.synchronize { @@crawler_regexp ||= build_crawler_regexp(list) } # rubocop:disable Style/ClassVars
+      crawler_data[:regexp]
     end
 
     def build_crawler_regexp(list)
@@ -85,7 +100,17 @@ module VoightKampff
     end
 
     def crawlers
-      @@crawlers || LOAD_MUTEX.synchronize { @@crawlers ||= load_crawlers } # rubocop:disable Style/ClassVars
+      crawler_data[:crawlers]
+    end
+
+    def crawler_data
+      self.class.crawler_data { build_crawler_data }
+    end
+
+    # Deeply frozen so that every Ractor can read the memoized value.
+    def build_crawler_data
+      list = load_crawlers
+      Ractor.make_shareable({ crawlers: list, regexp: build_crawler_regexp(list) })
     end
 
     def load_crawlers
