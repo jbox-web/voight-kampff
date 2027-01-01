@@ -2,9 +2,9 @@
 
 require 'spec_helper'
 
-# A non-main Ractor can neither read an unshareable constant nor touch class
-# variables: the last two examples fail with Ractor::IsolationError as soon as
-# the crawler list goes back to being process-wide mutable state.
+# A non-main Ractor can neither read unshareable class-level state nor write any:
+# the last two examples fail with Ractor::IsolationError as soon as the crawler
+# list goes back to being process-wide mutable state.
 #
 # The list is loaded from the main Ractor first, as a Rails application has to:
 # the lookup reads Rails.root, which the dummy application of this suite

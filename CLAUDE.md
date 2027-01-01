@@ -35,10 +35,11 @@ is a thin entry point that delegates to it:
 Key mechanics in `Test`:
 
 - All crawler patterns are compiled once into a **single alternation regexp** with named groups
-  (`(?<match0>...)|(?<match1>...)|...`), memoized in class variables (`@@crawler_regexp`,
-  `@@crawlers`). This is a deliberate performance optimization — one regexp match instead of
-  iterating hundreds of patterns. The matched group name (`match<N>`) is parsed back to an index
-  to recover the crawler entry.
+  (`(?<match0>...)|(?<match1>...)|...`), memoized with the crawler list in a
+  deeply frozen class-level instance variable (`@crawler_data`), which every Ractor can read. This
+  is a deliberate performance optimization — one regexp match instead of iterating hundreds of
+  patterns. The matched group name (`match<N>`) is parsed back to an index to recover the crawler
+  entry.
 - `human?` means "no matching crawler entry" (empty `agent` hash); `bot?` is its negation. A blank
   UA is treated as human.
 - The JSON file is resolved via `lookup_paths` in priority order: `Rails.root/config/...` first
@@ -71,5 +72,5 @@ SimpleCov (HTML + JSON) runs on every spec run and writes to `coverage/`.
 - Every file starts with `# frozen_string_literal: true`.
 - RuboCop uses the rubocop-performance/rails/rake/rspec plugin suite with `NewCops: enable` and
   `TargetRubyVersion: 3.2`; `spec/dummy/**/*` and `bin/*` are excluded.
-- Supported Ruby: `>= 3.2` (gemspec). CI matrix covers 3.2, 3.3, 3.4, 4.0.
+- Supported Ruby: `>= 3.2` (gemspec). CI matrix covers 3.2, 3.3, 3.4, 4.0, 4.1, head.
 - The gem ships only `README.md`, `LICENSE`, `lib/**/*.rb`, and `config/*.json`.
